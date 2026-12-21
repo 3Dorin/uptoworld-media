@@ -17,7 +17,9 @@ ROOT = Path(__file__).resolve().parent.parent
 OUTBOX = ROOT / "telegram-outbox"
 CHAT_FILE = ROOT / "config" / "telegram_chat_id.txt"
 DRY = os.environ.get("DRY_RUN") == "1"
-TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+_raw = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+_m = re.search(r"\d{6,}:[A-Za-z0-9_-]{30,}", _raw)
+TOKEN = _m.group(0) if _m else _raw.strip()
 IMG = {".png", ".jpg", ".jpeg", ".webp"}
 VID = {".mp4", ".mov", ".m4v"}
 CAP_LIMIT, MSG_LIMIT = 1024, 4096
@@ -157,6 +159,13 @@ def main():
     if not folders:
         print("Outbox is empty, nothing to post.")
         return
+    if not DRY:
+        import requests
+        me = requests.get(f"https://api.telegram.org/bot{TOKEN}/getMe", timeout=30).json()
+        if not me.get("ok"):
+            die("Telegram doesn't recognize the TELEGRAM_BOT_TOKEN secret. Copy the token again from @BotFather "
+                f"(it looks like 123456789:AA...) and update the secret. (secret length {len(_raw)}, looks like a token: {bool(_m)})")
+        print(f"Bot: @{me['result']['username']}")
     chat = find_chat_id()
     for folder in folders:
         post_folder(folder, chat)
