@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths: ["telegram-outbox/**"]
   workflow_dispatch:
+    inputs:
+      discover_only:
+        description: "Only list the chats and rooms the bot can see (no posting)"
+        default: "false"
 
 permissions:
   contents: write
@@ -32,6 +36,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DISCOVER_ONLY: ${{ github.event.inputs.discover_only }}
         run: python scripts/post_to_telegram.py
 
       - name: Remove posted folders from the outbox

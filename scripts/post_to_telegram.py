@@ -86,6 +86,12 @@ def find_chat_id():
                 topics[(chat["id"], m["message_thread_id"])] = name
     print("Chats the bot can see:", [(t, title) for t, title in chats.values()])
     print("Topics (rooms) the bot saw messages in:", list(topics.values()))
+    print("Update types:", [k for u in updates for k in u if k != "update_id"])
+    if os.environ.get("DISCOVER_ONLY") == "true":
+        for cid, (t, title) in chats.items():
+            info = api("getChat", {"chat_id": cid})["result"]
+            print(f"CHAT {cid} type={t} title={title!r} is_forum={info.get('is_forum')}")
+        die("Discover-only run, nothing posted.")
     pick = None
     for (cid, tid), name in topics.items():
         if "daily" in name.lower():
