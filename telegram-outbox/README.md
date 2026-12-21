@@ -9,3 +9,4 @@ One folder per post:
 - or a video (`.mp4`)
 
 Example: `telegram-outbox/2026-12-21-openai-wedding/`
+- `poll.json` (optional): a poll sent right after the post, like `{"question": "Cute or scary?", "options": ["Cute", "Scary"]}`

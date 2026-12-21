@@ -3,6 +3,8 @@
 Folder format (one folder per post):
   telegram-outbox/2026-12-21-openai-wedding/
       caption.txt          (optional, the post text)
+      poll.json            (optional, sent as a poll right after the post:
+                            {"question": "Cute or scary?", "options": ["Cute", "Scary"]})
       slide1.png ...       (pictures, posted as an album in name order)
       video.mp4            (or a video)
 
@@ -177,6 +179,16 @@ def post_folder(folder, chat, thread=None):
                 api("sendMediaGroup", {**base, "media": json.dumps(items)}, up)
         if long_caption:
             api("sendMessage", {**base, "text": caption[:MSG_LIMIT]})
+        poll_file = folder / "poll.json"
+        if poll_file.exists():
+            poll = json.loads(poll_file.read_text(encoding="utf-8"))
+            opts = [str(o)[:100] for o in poll["options"]][:10]
+            if len(opts) >= 2:
+                api("sendPoll", {**base, "question": str(poll["question"])[:300],
+                                 "options": json.dumps([{"text": o} for o in opts]),
+                                 "is_anonymous": "true" if poll.get("anonymous", True) else "false",
+                                 "allows_multiple_answers": "true" if poll.get("multiple", False) else "false"})
+                print(f"Poll sent: {poll['question']}")
     if not DRY:
         shutil.rmtree(folder)
     print(f"Done: {folder.name}")
