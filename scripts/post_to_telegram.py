@@ -144,6 +144,9 @@ def post_folder(folder, chat, thread=None):
     base = {"chat_id": chat, **({"message_thread_id": thread} if thread else {})}
     cap_file = folder / "caption.txt"
     caption = cap_file.read_text(encoding="utf-8").strip() if cap_file.exists() else ""
+    # Telegram members are already in the group: never ask them to "Comment WORLD"
+    caption = "\n".join(l for l in caption.splitlines() if not re.search(r"comment\s+world|join our private group", l, re.I))
+    caption = re.sub(r"\n{3,}", "\n\n", caption).strip()
     media = sorted([p for p in folder.iterdir() if p.suffix.lower() in IMG | VID], key=natural)
     long_caption = len(caption) > CAP_LIMIT
     cap_on_media = "" if long_caption else caption
