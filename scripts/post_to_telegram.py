@@ -60,29 +60,52 @@ def natural(p):
 
 
 def find_chat_id():
+    """Returns (chat_id, thread_id or None). Works for a channel, a group, or a topic ("room") inside a group."""
     env = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
     if env:
-        return env
+        parts = env.split(":")
+        return parts[0], (parts[1] if len(parts) > 1 else None)
     if CHAT_FILE.exists() and CHAT_FILE.read_text().strip():
-        return CHAT_FILE.read_text().strip()
+        lines = CHAT_FILE.read_text().split()
+        return lines[0], (lines[1] if len(lines) > 1 else None)
     if DRY:
-        return "@dry_run_channel"
+        return "@dry_run_channel", None
     updates = api("getUpdates", {"allowed_updates": json.dumps(["my_chat_member", "channel_post", "message"])})["result"]
-    chats = {}
+    chats, topics = {}, {}
     for u in updates:
-        for key in ("my_chat_member", "channel_post"):
-            if key in u:
-                chat = u[key]["chat"]
-                if chat.get("type") == "channel":
-                    chats[chat["id"]] = chat.get("title", "")
-    if not chats:
-        die("The bot can't see your channel yet. Make the bot an admin of UTW Daily, "
-            "then post any message in the channel and run this again (within 24 hours).")
-    pick = next((cid for cid, t in chats.items() if "daily" in t.lower()), None) or next(iter(chats))
-    print(f"Found channel: {chats[pick]} ({pick})")
+        for key in ("my_chat_member", "channel_post", "message"):
+            if key not in u:
+                continue
+            m = u[key]
+            chat = m["chat"]
+            if chat.get("type") in ("channel", "group", "supergroup"):
+                chats[chat["id"]] = (chat.get("type"), chat.get("title", ""))
+            if key == "message" and m.get("message_thread_id") and m.get("is_topic_message"):
+                name = ((m.get("reply_to_message") or {}).get("forum_topic_created") or {}).get("name") \
+                    or (m.get("forum_topic_created") or {}).get("name") or ""
+                topics[(chat["id"], m["message_thread_id"])] = name
+    print("Chats the bot can see:", [(t, title) for t, title in chats.values()])
+    print("Topics (rooms) the bot saw messages in:", list(topics.values()))
+    pick = None
+    for (cid, tid), name in topics.items():
+        if "daily" in name.lower():
+            pick = (cid, tid)
+    if not pick:
+        ch = [cid for cid, (t, title) in chats.items() if "daily" in title.lower()]
+        if ch:
+            pick = (ch[0], None)
+    if not pick and len(topics) == 1:
+        pick = next(iter(topics))
+    if not pick and len(chats) == 1:
+        pick = (next(iter(chats)), None)
+    if not pick:
+        die("The bot can't tell where to post yet. Make the bot an admin of the channel or group, "
+            "then post any message in UTW Daily and run this again (within 24 hours).")
+    cid, tid = pick
+    print(f"Posting to chat {chats.get(cid, ('', ''))[1]} ({cid})" + (f", room: {topics.get(pick)} ({tid})" if tid else ""))
     CHAT_FILE.parent.mkdir(exist_ok=True)
-    CHAT_FILE.write_text(str(pick) + "\n")
-    return str(pick)
+    CHAT_FILE.write_text(f"{cid}\n{tid}\n" if tid else f"{cid}\n")
+    return str(cid), (str(tid) if tid else None)
 
 
 def ready_image(p, tmp):
@@ -111,7 +134,8 @@ def video_size(p):
         return {}
 
 
-def post_folder(folder, chat):
+def post_folder(folder, chat, thread=None):
+    base = {"chat_id": chat, **({"message_thread_id": thread} if thread else {})}
     cap_file = folder / "caption.txt"
     caption = cap_file.read_text(encoding="utf-8").strip() if cap_file.exists() else ""
     media = sorted([p for p in folder.iterdir() if p.suffix.lower() in IMG | VID], key=natural)
@@ -122,14 +146,14 @@ def post_folder(folder, chat):
         files = [ready_image(p, tmp) if p.suffix.lower() in IMG else p for p in media]
         if not files:
             if caption:
-                api("sendMessage", {"chat_id": chat, "text": caption[:MSG_LIMIT]})
+                api("sendMessage", {**base, "text": caption[:MSG_LIMIT]})
         elif len(files) == 1:
             f = files[0]
             if f.suffix.lower() in VID:
-                d = {"chat_id": chat, "caption": cap_on_media, "supports_streaming": "true", **video_size(f)}
+                d = {**base, "caption": cap_on_media, "supports_streaming": "true", **video_size(f)}
                 api("sendVideo", d, {"video": f})
             else:
-                api("sendPhoto", {"chat_id": chat, "caption": cap_on_media}, {"photo": f})
+                api("sendPhoto", {**base, "caption": cap_on_media}, {"photo": f})
         else:
             for start in range(0, len(files), 10):
                 chunk = files[start:start + 10]
@@ -141,9 +165,9 @@ def post_folder(folder, chat):
                     if start == 0 and i == 0 and cap_on_media:
                         item["caption"] = cap_on_media
                     items.append(item)
-                api("sendMediaGroup", {"chat_id": chat, "media": json.dumps(items)}, up)
+                api("sendMediaGroup", {**base, "media": json.dumps(items)}, up)
         if long_caption:
-            api("sendMessage", {"chat_id": chat, "text": caption[:MSG_LIMIT]})
+            api("sendMessage", {**base, "text": caption[:MSG_LIMIT]})
     if not DRY:
         shutil.rmtree(folder)
     print(f"Done: {folder.name}")
@@ -166,9 +190,9 @@ def main():
             die("Telegram doesn't recognize the TELEGRAM_BOT_TOKEN secret. Copy the token again from @BotFather "
                 f"(it looks like 123456789:AA...) and update the secret. (secret length {len(_raw)}, looks like a token: {bool(_m)})")
         print(f"Bot: @{me['result']['username']}")
-    chat = find_chat_id()
+    chat, thread = find_chat_id()
     for folder in folders:
-        post_folder(folder, chat)
+        post_folder(folder, chat, thread)
 
 
 if __name__ == "__main__":
