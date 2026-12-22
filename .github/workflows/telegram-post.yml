@@ -28,9 +28,9 @@ jobs:
           python-version: "3.12"
 
       - name: Install tools
+        timeout-minutes: 3
         run: |
           pip install requests pillow
-          sudo apt-get install -y ffmpeg > /dev/null 2>&1 || true
 
       - name: Post everything in telegram-outbox
         env:

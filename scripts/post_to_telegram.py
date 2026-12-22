@@ -132,7 +132,32 @@ def ready_image(p, tmp):
         return out
 
 
+def mp4_size(p):
+    """Read width/height from the MP4's video track header (no ffprobe needed)."""
+    import struct
+    data = Path(p).read_bytes()
+    best = None
+    i = data.find(b"tkhd")
+    while i != -1:
+        start = i - 4
+        size = struct.unpack(">I", data[start:i])[0]
+        box = data[start:start + size]
+        w, h = struct.unpack(">II", box[-8:])
+        w, h = w >> 16, h >> 16
+        if w and h:
+            best = {"width": w, "height": h}
+            break
+        i = data.find(b"tkhd", i + 4)
+    return best
+
+
 def video_size(p):
+    try:
+        s = mp4_size(p)
+        if s:
+            return s
+    except Exception:
+        pass
     try:
         o = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                             "stream=width,height", "-of", "csv=p=0", str(p)], capture_output=True, text=True, timeout=60)
