@@ -173,6 +173,8 @@ def post_folder(folder, chat, thread=None):
                     key = f"f{i}"
                     up[key] = f
                     item = {"type": "video" if f.suffix.lower() in VID else "photo", "media": f"attach://{key}"}
+                    if item["type"] == "video":
+                        item.update({"supports_streaming": True, **video_size(f)})
                     if start == 0 and i == 0 and cap_on_media:
                         item["caption"] = cap_on_media
                     items.append(item)
